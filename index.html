@@ -205,7 +205,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .grow span.n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .xb{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;font-size:18px;line-height:1;flex:none}
 .wiz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:14px 0 16px}
-.ws{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:14px;color:var(--mute);transition:all .3s var(--ease)}
+.ws{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:4px 6px;white-space:nowrap;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:14px;color:var(--mute);transition:all .3s var(--ease)}
 .ws i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--chip0)}
 .ws.on{background:var(--vio);border-color:var(--vio);color:#fff}
 .ws.on i{background:rgba(255,255,255,.25)}
@@ -213,11 +213,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ws.done i{background:var(--gold);color:#2a1450}
 .ws:disabled{opacity:.6;cursor:default}
 .wbody.anim{animation:rise .45s var(--ease) both}
-.wfoot{position:relative;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:space-between;margin:14px -8px -8px;padding:10px 12px;border-radius:16px;background:light-dark(rgba(255,255,255,.94),rgba(32,23,47,.95));border:1px solid var(--line);box-shadow:0 10px 30px -14px rgba(60,20,120,.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.wfoot{position:relative;z-index:5;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:space-between;margin:14px -8px -8px;padding:10px 12px;border-radius:16px;background:light-dark(rgba(255,255,255,.94),rgba(32,23,47,.95));border:1px solid var(--line);box-shadow:0 10px 30px -14px rgba(60,20,120,.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .wfoot b{font-size:14px}
 .wfoot .warn{color:var(--warn)}
-.wfoot.stk{position:sticky}
-@media(min-width:900px){.wfoot{bottom:12px}}
+.wfoot.stk{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+@media(min-width:900px){.wfoot.stk{bottom:12px}}
 .assign{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:10px}
 .acol{border:1.5px solid var(--line);border-radius:16px;padding:12px;background:var(--panel2);cursor:pointer;transition:border-color .25s,background .25s,transform .25s var(--ease)}
 .acol.tgt{border-color:var(--gold);border-style:dashed;background:color-mix(in srgb,var(--gold) 9%,var(--panel))}
@@ -575,7 +575,7 @@ function setupHTML(){
   const mem=active();
   if(!mem.length)return`<div class="panel empty-state">${EMPTY_LOGO}<h2>Chào mừng tới Dự tuyển Olympic</h2><p class="muted">Bắt đầu bằng việc thêm các thành viên trong nhóm, kèm giới tính và trình độ.</p><div class="acts" style="justify-content:center"><a class="btn pri" href="#thanh-vien">Thêm thành viên</a>${mode==='local'?'<button class="btn" data-act="demo">Xem thử với dữ liệu mẫu</button>':''}</div></div>`;
   const c=setup.courts,st=setup.step;
-  const wiz=`<div class="wiz">${['Sân','Người','Chia sân'].map((t,i)=>`<button class="ws${st===i+1?' on':''}${i+1<st?' done':''}" data-act="wstep" data-n="${i+1}"${i+1>st?' disabled':''}><i>${i+1<st?'✓':i+1}</i>${t}</button>`).join('')}</div>`;
+  const wiz=`<div class="wiz">${['Sân','Người','Xếp sân'].map((t,i)=>`<button class="ws${st===i+1?' on':''}${i+1<st?' done':''}" data-act="wstep" data-n="${i+1}"${i+1>st?' disabled':''}><i>${i+1<st?'✓':i+1}</i>${t}</button>`).join('')}</div>`;
   let body='';
   if(st===1)body=`<div class="frow"><label>Địa chỉ sân<input type="text" id="s-venue" value="${esc(setup.venue)}" list="dl-venue" placeholder="Ví dụ: Phạm Tu Badminton" autocomplete="off"></label><label>Host<input type="text" id="s-host" value="${esc(setup.host)}" autocomplete="off"></label></div>
   <datalist id="dl-venue">${knownVenues().map(h=>`<option value="${esc(h)}">`).join('')}</datalist>
