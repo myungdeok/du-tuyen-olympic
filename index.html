@@ -326,6 +326,21 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fgrid{display:grid;gap:10px;grid-template-columns:110px minmax(0,1fr)}
 .fgrid label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 .fgrid .w{grid-column:1/-1}
+[data-drag]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ghost{position:fixed;left:0;top:0;z-index:60;pointer-events:none;padding:9px 16px;border-radius:14px;background:linear-gradient(180deg,#8a5ce6,var(--vio2));color:#fff;font-weight:700;font-size:15px;white-space:nowrap;box-shadow:0 16px 30px -10px rgba(30,5,70,.7);transform:translate(-50%,-150%) scale(1.06)}
+body.dragging{cursor:grabbing}
+body.dragging .card,body.dragging .pl,body.dragging .chip{transition:box-shadow .15s,outline-color .15s}
+.dropok{outline:3px solid var(--gold)!important;outline-offset:3px;box-shadow:0 0 0 6px color-mix(in srgb,var(--gold) 25%,transparent)!important}
+.dsrc{opacity:.45}
+.hint{font-size:12px;color:var(--mute);margin:6px 0 0}
+.sbtns{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.sum .end{margin-left:auto}
+tr.low td{background:color-mix(in srgb,var(--gold) 14%,transparent)}
+.delta{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.delta.up{color:light-dark(#1d7a4a,#7be3b0)}.delta.dn{color:var(--warn)}
+.endbadge{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:99px;background:color-mix(in srgb,var(--gold) 22%,var(--panel));color:var(--gold2);font-weight:700;font-size:13px}
+.elo-row{display:flex;align-items:baseline;gap:10px;margin:-4px 0 14px;flex-wrap:wrap}
+.elo-row b{font:700 26px "Playfair Display",serif;font-variant-numeric:tabular-nums}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);background:#2a1450;color:#fff;padding:11px 18px;border-radius:14px;font-size:15px;z-index:40;max-width:calc(100% - 32px);box-shadow:0 12px 30px -12px rgba(20,0,50,.7);animation:up .4s var(--spring) both}
 
 </style>
@@ -348,7 +363,7 @@ const pct=x=>x&&x.p?Math.round(100*x.w/x.p):0;
 const ICON={host:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1-3.8 3.9-5.6 7.5-5.6s6.5 1.8 7.5 5.6"/></svg>',pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/></svg>'};
 
 const S={members:{},sessions:{}};
-let view='session',curDate=today(),rankScope='all',rankDate='',canWrite=true,mode='loading',DB=null,loadTimer=null,booted=false;
+let view='session',curDate=today(),rankScope='elo',rankDate='',canWrite=true,mode='loading',DB=null,loadTimer=null,booted=false;
 let setup={date:null,step:1,sel:new Set(),courts:3,q:'',nos:[],guests:{},assign:null,akey:'',pick:null},memQ='',modal=null,moneyOpen=false;
 const DEF_HOST='Hoàng Đức',MAXC=9;
 const flash={},loaded={members:false,sessions:false};
@@ -377,6 +392,27 @@ const males=ids=>ids.filter(id=>gd(id)==='M').length;
 function typeOf(A,B){const g=males([...A,...B]);if(g===4)return'Đôi nam';if(g===0)return'Đôi nữ';if(g===2&&males(A)===1)return'Đôi nam nữ';return'Đôi tự do'}
 function evalSplit(A,B,pc){const la=ev(A[0])+ev(A[1]),lb=ev(B[0])+ev(B[1]),d=Math.abs(la-lb);let s=d*4+(d>1?100*(d-1):0);if(males([...A,...B])===2&&males(A)!==1)s+=30;s+=3*((pc[[...A].sort().join('|')]||0)+(pc[[...B].sort().join('|')]||0));return{A,B,s,d}}
 function splitsOf(f,pc){return[[[f[0],f[1]],[f[2],f[3]]],[[f[0],f[2]],[f[1],f[3]]],[[f[0],f[3]],[f[1],f[2]]]].map(([A,B])=>evalSplit(A,B,pc)).sort((x,y)=>x.s-y.s)}
+/* Elo: everyone starts at 1000; it only moves when a session is ended. Replayed from all ended sessions, so edits and undo stay consistent. */
+const ELO0=1000,KF=24;
+function eloCalc(extra){
+  const R={},sd={},get=id=>R[id]??ELO0;
+  const ss=Object.values(S.sessions).filter(x=>x.ended||x.id===extra).sort((a,b)=>String(a.date||a.id).localeCompare(String(b.date||b.id)));
+  for(const x of ss){const before={};
+    for(const m of [...(x.matches||[])].sort((p,q)=>p.t-q.t)){
+      for(const id of [...m.a,...m.b])if(!(id in before))before[id]=get(id);
+      const ra=(get(m.a[0])+get(m.a[1]))/2,rb=(get(m.b[0])+get(m.b[1]))/2,ea=1/(1+Math.pow(10,(rb-ra)/400)),da=KF*((m.w==='a'?1:0)-ea);
+      for(const id of m.a)if(S.members[id])R[id]=get(id)+da;
+      for(const id of m.b)if(S.members[id])R[id]=get(id)-da;
+    }
+    sd[x.id]={};for(const id in before)if(S.members[id])sd[x.id][id]=get(id)-before[id];
+  }
+  return{R,sd,get,ss};
+}
+let ELOC={R:{},sd:{},get:()=>ELO0,ss:[]};
+const eloOf=id=>Math.round(ELOC.get(id));
+function lastDelta(id){for(let i=ELOC.ss.length-1;i>=0;i--){const d=ELOC.sd[ELOC.ss[i].id];if(d&&id in d)return d[id]}return null}
+const fmtD=d=>d==null?'—':(Math.round(d)>0?'+':'')+Math.round(d);
+const dCls=d=>d==null||Math.round(d)===0?'':Math.round(d)>0?' up':' dn';
 const sameSet=(x,y)=>x.length===y.length&&x.every(i=>y.includes(i));
 /* Next four for a court: whoever sat out the last game goes in first, then whoever has played least
    today and waited longest. Among them the split with level totals closest (at most 1 apart) wins,
@@ -507,7 +543,7 @@ function setHTML(el,html){
 }
 function movePill(){const a=document.querySelector('nav.tabs a[aria-current=page]'),p=$('.pill');if(a&&p){p.style.left=a.offsetLeft+'px';p.style.width=a.offsetWidth+'px'}}
 function render(){
-  rebuildGX();
+  rebuildGX();ELOC=eloCalc();
   document.querySelectorAll('nav.tabs a').forEach(a=>a.setAttribute('aria-current',a.dataset.v===view?'page':'false'));movePill();
   for(const v of['session','members','rank'])$('#v-'+v).hidden=v!==view;
   const hasSample=Object.values(S.members).some(m=>m.sample)||Object.values(S.sessions).some(s=>s.sample);
@@ -530,20 +566,41 @@ function renderSession(){
   const st=dayInfo(s);
   setHTML($('#s-main'),`<div class="sum"><h2>${esc(fmtDate(s.date||s.id))}</h2>
     <span class="k"><b>${s.present.length}</b> người${s.present.filter(isG).length?' ('+s.present.filter(isG).length+' khách)':''}</span><span class="k"><b>${s.courts.length}</b> sân</span><span class="k"><b>${(s.matches||[]).length}</b> trận</span>
-    ${canWrite?'<button class="btn sm" data-act="edit-sess" style="margin-left:auto">Sửa buổi</button>':''}
-    <div class="venue">${venueOf(s)?`<span>${ICON.pin}<b>${esc(venueOf(s))}</b></span>`:''}<span>${ICON.host}Host <b>${esc(hostOf(s))}</b></span></div></div>${moneyHTML(s)}`);
-  setHTML($('#s-jump'),s.courts.length>1?`<div class="jump">${s.courts.map(c=>`<button class="btn sm" data-act="jump" data-c="${c.id}">${esc(cName(c))}</button>`).join('')}</div>`:'');
-  const keys=s.courts.map(c=>c.id);
+    ${s.ended?'<span class="endbadge end">Đã kết thúc</span>':canWrite?'<button class="btn sm end" data-act="edit-sess">Sửa buổi</button>':''}
+    <div class="venue">${venueOf(s)?`<span>${ICON.pin}<b>${esc(venueOf(s))}</b></span>`:''}<span>${ICON.host}Host <b>${esc(hostOf(s))}</b></span></div></div>
+    ${s.ended?`<section class="panel" style="margin-bottom:16px"><h2>Bảng tổng kết</h2>${summaryHTML(s,false)}${canWrite?'<div class="acts" style="margin-top:12px"><button class="btn sm" data-act="reopen">Mở lại buổi</button></div>':''}</section>`
+      :`<div class="sbtns"><button class="btn sm" data-act="status">Trạng thái: ai đánh bao nhiêu trận</button>${canWrite?'<button class="btn sm gold" data-act="end">Kết thúc buổi</button>':''}</div>`}
+    ${moneyHTML(s)}`);
+  if(s.ended){courtsEl.innerHTML='';courtsEl.__h='';setHTML($('#s-jump'),'')}
+  else setHTML($('#s-jump'),s.courts.length>1?`<div class="jump">${s.courts.map(c=>`<button class="btn sm" data-act="jump" data-c="${c.id}" data-drop="court">${esc(cName(c))}</button>`).join('')}</div>`:'');
+  const keys=s.ended?[]:s.courts.map(c=>c.id);
   [...courtsEl.children].forEach(n=>{if(!keys.includes(n.dataset.k))n.remove()});
-  s.courts.forEach((c,i)=>{
+  if(!s.ended)s.courts.forEach((c,i)=>{
     let el=courtsEl.querySelector(`[data-k="${c.id}"]`);
-    if(!el){el=document.createElement('article');el.className='card';el.dataset.k=c.id;el.id='court-'+c.id;el.style.setProperty('--i',i)}
+    if(!el){el=document.createElement('article');el.className='card';el.dataset.k=c.id;el.id='court-'+c.id;el.dataset.drop='court';el.dataset.c=c.id;el.style.setProperty('--i',i)}
     if(courtsEl.children[i]!==el)courtsEl.insertBefore(el,courtsEl.children[i]||null);
     setHTML(el,courtHTML(s,c,st));
   });
   const ms=[...(s.matches||[])].reverse();
   setHTML($('#s-log'),ms.length?`<details class="log panel"><summary>Nhật ký trận trong buổi (${ms.length})</summary><div class="scroll"><table><thead><tr><th class="n">#</th><th>Sân</th><th>Đội thắng</th><th>Đội thua</th></tr></thead><tbody>
-    ${ms.map((m,i)=>{const W=m.w==='a'?m.a:m.b,L=m.w==='a'?m.b:m.a,c=s.courts.find(c=>c.id===m.c);return`<tr><td class="n">${ms.length-i}</td><td style="white-space:nowrap">${esc(c?cName(c):m.c)}</td><td class="won">${W.map(x=>esc(nm(x))).join(' & ')}</td><td>${L.map(x=>esc(nm(x))).join(' & ')}</td></tr>`}).join('')}</tbody></table></div></details>`:'');
+    ${ms.map((m,i)=>{const W=m.w==='a'?m.a:m.b,L=m.w==='a'?m.b:m.a,c=s.courts.find(c=>c.id===m.c);return`<tr><td class="n">${ms.length-i}</td><td style="white-space:nowrap">${esc(m.no?'Sân '+m.no:c?cName(c):m.c)}</td><td class="won">${W.map(x=>esc(nm(x))).join(' & ')}</td><td>${L.map(x=>esc(nm(x))).join(' & ')}</td></tr>`}).join('')}</tbody></table></div></details>`:'');
+}
+function summaryHTML(s,preview){
+  const t=tally(s.matches||[]),E=preview?eloCalc(s.id):ELOC,d=E.sd[s.id]||{};
+  const ids=[...new Set([...payers(s),...Object.keys(t)])].filter(id=>M(id));
+  const rows=ids.map(id=>({id,x:t[id]||{p:0,w:0,l:0},d:S.members[id]?(d[id]??0):null,r:S.members[id]?Math.round(E.get(id)):null})).sort((a,b)=>(b.d??-1e9)-(a.d??-1e9)||b.x.w-a.x.w||b.x.p-a.x.p);
+  if(!rows.length)return'<p class="muted">Buổi này chưa có trận nào.</p>';
+  return`<div class="scroll"><table><thead><tr><th>Tên</th><th class="n">Trận</th><th class="n">Thắng</th><th class="n">Thua</th><th class="n">Elo</th><th class="n hide-s">Tổng Elo</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td><button class="link" data-act="prof" data-id="${esc(r.id)}">${esc(nm(r.id))}</button>${isG(r.id)?' <span class="gt">khách</span>':''}</td><td class="n">${r.x.p}</td><td class="n">${r.x.w}</td><td class="n">${r.x.l}</td><td class="n">${r.d==null?'<span class="gt">—</span>':`<span class="delta${dCls(r.d)}">${fmtD(r.d)}</span>`}</td><td class="n hide-s">${r.r??'—'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function statusHTML(s){
+  const t=tally(s.matches||[]);
+  const rows=payers(s).map(id=>{const c=s.courts.find(c=>c.players.includes(id));return{id,x:t[id]||{p:0,w:0,l:0},c,st:!s.present.includes(id)?'Về sớm':c&&c.cur&&[...c.cur.a,...c.cur.b].includes(id)?'Đang đánh':'Đang chờ'}}).sort((a,b)=>a.x.p-b.x.p||String(nm(a.id)).localeCompare(String(nm(b.id)),'vi'));
+  const mn=rows.length?rows[0].x.p:0,mx=rows.length?rows[rows.length-1].x.p:0,nLow=rows.filter(r=>r.x.p===mn).length;
+  return`<div class="ph" style="grid-template-columns:minmax(0,1fr) auto"><h2>Trạng thái buổi</h2><button class="btn sm" data-act="close">Đóng</button></div>
+  <p class="small" style="margin-top:0">Ít nhất <b>${mn} trận</b>${mx>mn?` (${nLow} người, tô vàng)`:''} · nhiều nhất <b>${mx} trận</b>. Xếp từ người đánh ít nhất, bấm tên để xem hoặc chuyển sân.</p>
+  <div class="scroll"><table><thead><tr><th>Tên</th><th>Sân</th><th>Lúc này</th><th class="n">Trận</th><th class="n">T–B</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr class="${mx>mn&&r.x.p===mn?'low':''}"><td><button class="link" data-act="prof" data-id="${esc(r.id)}">${esc(nm(r.id))}</button>${isG(r.id)?' <span class="gt">khách</span>':''}</td><td style="white-space:nowrap">${r.c?esc(r.c.no||'—'):'—'}</td><td style="white-space:nowrap">${r.st}</td><td class="n"><b>${r.x.p}</b></td><td class="n">${r.x.w}–${r.x.l}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function moneyHTML(s){
   const m=split(s),dis=canWrite?'':' disabled';
@@ -615,7 +672,7 @@ function courtHTML(s,c,st){
   const wait=c.players.filter(id=>!inCur.includes(id));
   const nx=cur?pickNext(s,c):null,up=nx?[...nx.a,...nx.b]:[];
   const played=(s.matches||[]).filter(m=>m.c===c.id).length;
-  const pl=(id,k,t)=>`<button class="pl ${t} p${k}" data-act="prof" data-id="${esc(id)}"><b>${esc(nm(id))}</b><small>${isG(id)?'Khách · ':''}${esc(lvName(lv(id)))} · ${(st[id]||{p:0}).p} trận</small></button>`;
+  const pl=(id,k,t)=>`<button class="pl ${t} p${k}" data-act="prof" data-id="${esc(id)}" data-c="${c.id}" data-drag data-drop="p"><b>${esc(nm(id))}</b><small>${isG(id)?'Khách · ':''}${esc(lvName(lv(id)))} · ${(st[id]||{p:0}).p} trận</small></button>`;
   let mid='';
   if(cur){const la=ev(cur.a[0])+ev(cur.a[1]),lb=ev(cur.b[0])+ev(cur.b[1]),d=Math.abs(la-lb);
     mid=`<div class="sides"><span>Đội A · <b>${la}</b></span><span class="bal${d>1?' bad':''}">${d===0?'Cân trình':'Lệch '+d}</span><span class="r"><b>${lb}</b> · Đội B</span></div>
@@ -626,7 +683,7 @@ function courtHTML(s,c,st){
   ${cur?cur.a.map((id,k)=>pl(id,k,'a')).join('')+cur.b.map((id,k)=>pl(id,k+2,'b')).join(''):`<div class="msg">${c.players.length<4?'Cần ít nhất 4 người để xếp trận':'Chưa xếp trận'}</div>`}</div>
   ${mid}
   ${canWrite?`<div class="cacts">${cur?`<button class="btn sm" data-act="swap" data-c="${c.id}">Đổi cặp</button>`:(c.players.length>=4?`<button class="btn sm pri" data-act="fill" data-c="${c.id}">Xếp trận</button>`:'')}<button class="btn sm" data-act="undo" data-c="${c.id}"${played?'':' disabled'}>Hoàn tác trận vừa ghi</button><span class="small muted" style="margin-left:auto;align-self:center">${c.players.length} người · ${played} trận</span></div>`:''}
-  <div class="bench"><h4>Đang chờ (${wait.length})${up.length?' · viền vàng vào lượt tới':''}</h4><div class="chips">${wait.length?wait.map(id=>`<button class="chip${up.includes(id)?' up':''}" data-act="prof" data-id="${esc(id)}">${esc(nm(id))} <span class="c">${isG(id)?'khách · ':''}${esc(lvName(lv(id)))} · ${(st[id]||{p:0}).p} trận</span></button>`).join(''):'<span class="small muted">Không có ai chờ</span>'}</div></div>`;
+  <div class="bench" data-drop="court" data-c="${c.id}"><h4>Đang chờ (${wait.length})${up.length?' · viền vàng vào lượt tới':''}</h4><div class="chips">${wait.length?wait.map(id=>`<button class="chip${up.includes(id)?' up':''}" data-act="prof" data-id="${esc(id)}" data-c="${c.id}" data-drag data-drop="p">${esc(nm(id))} <span class="c">${isG(id)?'khách · ':''}${esc(lvName(lv(id)))} · ${(st[id]||{p:0}).p} trận</span></button>`).join(''):'<span class="small muted">Không có ai chờ</span>'}</div>${canWrite?'<p class="hint">Giữ ngón tay lên một tên rồi kéo: thả lên người khác để đổi chỗ, thả vào sân khác để chuyển sân.</p>':''}</div>`;
 }
 const COURT=`<svg class="lines" viewBox="0 0 134 61" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#fff" stroke-opacity=".88" stroke-width="1.5"><rect x="1" y="1" width="132" height="59"/><path d="M1 5.6H133M1 55.4H133M47.2 1V60M86.8 1V60M8.6 1V60M125.4 1V60M1 30.5H47.2M86.8 30.5H133"/></g><path d="M67 0V61" stroke="#24104a" stroke-width="5"/><path d="M67 0V61" stroke="#f1e2bd" stroke-width="1.3" stroke-dasharray="2 2"/></svg>`;
 
@@ -651,6 +708,7 @@ function renderMembers(){
   ${arch.length?`<details style="margin-top:14px"><summary class="muted" style="cursor:pointer;min-height:44px">Đã xoá (${arch.length}) · lịch sử trận vẫn giữ</summary><ul class="mlist">${arch.map(m=>`<li><span>${esc(m.name)}</span><span></span><span></span>${canWrite?`<button class="btn sm" data-act="restore" data-id="${esc(m.id)}">Khôi phục</button>`:''}</li>`).join('')}</ul></details>`:''}`);
 }
 
+function rankTabs(){return`<span class="seg"><button data-act="rs" data-v="elo" aria-pressed="${rankScope==='elo'}">Elo</button><button data-act="rs" data-v="all" aria-pressed="${rankScope==='all'}">Tỉ lệ thắng</button><button data-act="rs" data-v="day" aria-pressed="${rankScope==='day'}">Theo buổi</button></span>`}
 function renderRank(){
   const dates=sessDates();
   if(!rankDate||!S.sessions[rankDate])rankDate=S.sessions[curDate]?curDate:(dates[0]||'');
@@ -658,7 +716,18 @@ function renderRank(){
   const t=tally(ms);
   const rows=Object.entries(t).filter(([id])=>S.members[id]).sort((x,y)=>(pct(y[1])-pct(x[1]))||(y[1].w-x[1].w)||(y[1].p-x[1].p));
   const top=rows.slice(0,3),order=top.length===3?[top[1],top[0],top[2]]:top,medal=['Hạng 1','Hạng 2','Hạng 3'];
-  setHTML($('#v-rank'),`<h2>Bảng xếp hạng</h2><div class="bar"><span class="seg"><button data-act="rs" data-v="all" aria-pressed="${rankScope==='all'}">Tổng</button><button data-act="rs" data-v="day" aria-pressed="${rankScope==='day'}">Theo buổi</button></span>
+  if(rankScope==='elo'){
+    const er=Object.keys(ELOC.R).filter(id=>S.members[id]&&!S.members[id].archived).map(id=>({id,r:ELOC.R[id],d:lastDelta(id),p:(tally(ELOC.ss.flatMap(x=>x.matches||[]))[id]||{p:0}).p})).sort((a,b)=>b.r-a.r);
+    const tp=er.slice(0,3),od=tp.length===3?[tp[1],tp[0],tp[2]]:tp;
+    setHTML($('#v-rank'),`<h2>Bảng xếp hạng</h2><div class="bar">${rankTabs()}<span class="small muted">${ELOC.ss.length} buổi đã kết thúc</span></div>
+    ${er.length?`${tp.length===3?`<div class="podium">${od.map(o=>{const r=tp.indexOf(o);return`<button class="pod${r===0?' g1':''}" data-act="prof" data-id="${esc(o.id)}"><div class="m">Hạng ${r+1}</div><b>${esc(nm(o.id))}</b><div class="pc">${Math.round(o.r)}</div><small>Elo · ${fmtD(o.d)} buổi gần nhất</small></button>`}).join('')}</div>`:''}
+    <div class="panel scroll" style="padding:6px 12px"><table><thead><tr><th class="n">#</th><th>Tên</th><th class="hide-s">Trình</th><th class="n">Elo</th><th class="n">Buổi gần nhất</th><th class="n">Trận</th></tr></thead><tbody>
+    ${er.map((o,i)=>`<tr><td class="n">${i+1}</td><td><button class="link" data-act="prof" data-id="${esc(o.id)}">${esc(nm(o.id))}</button></td><td class="hide-s">${lvChip(lv(o.id))}</td><td class="n"><b>${Math.round(o.r)}</b></td><td class="n"><span class="delta${dCls(o.d)}">${fmtD(o.d)}</span></td><td class="n">${o.p}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small muted">Mọi người bắt đầu từ 1000 điểm. Thắng đội mạnh hơn được cộng nhiều, thua đội yếu hơn bị trừ nhiều. Elo chỉ được cộng khi bấm "Kết thúc buổi".</p>`
+    :'<div class="panel empty-state muted">Chưa có buổi nào kết thúc. Cuối buổi bấm "Kết thúc buổi" để cộng Elo cho mọi người.</div>'}`);
+    return;
+  }
+  setHTML($('#v-rank'),`<h2>Bảng xếp hạng</h2><div class="bar">${rankTabs()}
     ${rankScope==='day'?(dates.length?`<select id="r-date" aria-label="Chọn buổi" style="width:auto">${dates.map(d=>`<option value="${esc(d)}"${d===rankDate?' selected':''}>${esc(fmtDate(d))}</option>`).join('')}</select>`:''):`<span class="small muted">${dates.length} buổi · ${ms.length} trận</span>`}</div>
   ${rows.length?`${top.length===3?`<div class="podium">${order.map(([id,x])=>{const r=top.indexOf(top.find(y=>y[0]===id));return`<button class="pod${r===0?' g1':''}" data-act="prof" data-id="${esc(id)}"><div class="m">${medal[r]}</div><b>${esc(nm(id))}</b><div class="pc">${pct(x)}%</div><small>${x.w}/${x.p} trận thắng</small></button>`}).join('')}</div>`:''}
   <div class="panel scroll" style="padding:6px 12px"><table><thead><tr><th class="n">#</th><th>Tên</th><th class="hide-s">Trình</th><th class="n">Trận</th><th class="n">Thắng</th><th class="n hide-s">Thua</th><th>Tỉ lệ thắng</th></tr></thead><tbody>
@@ -677,7 +746,7 @@ function profileHTML(id){
   const r=34,C=2*Math.PI*r,p=pct(T);
   const ring=`<svg class="ring" width="92" height="92" viewBox="0 0 92 92" role="img" aria-label="Tỉ lệ thắng ${p}%"><circle cx="46" cy="46" r="${r}" fill="none" stroke="var(--chip0)" stroke-width="10"/><circle class="v" cx="46" cy="46" r="${r}" fill="none" stroke="url(#g-vio)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C*(1-p/100)).toFixed(1)}" style="--c:${C.toFixed(1)}" transform="rotate(-90 46 46)"/><text x="46" y="52" text-anchor="middle" font-size="19" font-weight="700" fill="currentColor">${p}%</text></svg>`;
   let acts='';
-  if(s&&canWrite){
+  if(s&&canWrite&&!s.ended){
     const c=s.courts.find(c=>c.players.includes(id));
     if(c){
       const inCur=c.cur?[...c.cur.a,...c.cur.b]:[],wait=c.players.filter(x=>!inCur.includes(x)&&x!==id);
@@ -691,11 +760,12 @@ function profileHTML(id){
   ${canWrite&&!m.archived&&!isG(id)?`<details class="pedit" style="margin-bottom:14px"><summary class="btn sm" style="list-style:none;display:inline-flex">Sửa thông tin</summary><div class="fgrid" style="margin-top:10px"><label class="w">Tên<input type="text" id="p-name" value="${esc(m.name)}" autocomplete="off"></label>
   <label>Giới tính<select id="p-g"><option value="M"${m.gender!=='F'?' selected':''}>Nam</option><option value="F"${m.gender==='F'?' selected':''}>Nữ</option></select></label><label>Trình độ<select id="p-lv">${LV.map(([v,t])=>`<option value="${v}"${v===m.level?' selected':''}>${t} (${v})</option>`).join('')}</select></label></div>
   <div class="acts" style="margin-top:10px"><button class="btn pri sm" data-act="save-prof" data-id="${esc(id)}">Lưu</button></div></details>`:''}
+  ${S.members[id]?`<div class="elo-row"><span class="muted small">Elo</span><b>${eloOf(id)}</b>${lastDelta(id)!=null?`<span class="delta${dCls(lastDelta(id))}">${fmtD(lastDelta(id))} buổi gần nhất</span>`:'<span class="small muted">chưa có buổi nào kết thúc</span>'}</div>`:''}
   <div class="stgrid"><div class="stbox"><h4>Tổng tất cả buổi</h4><div class="big">${T.p} trận</div><p>${T.w} thắng · ${T.l} thua · <b>${pct(T)}%</b></p></div>
   <div class="stbox"><h4>${s?esc(fmtDate(s.date||s.id)):'Ngày đang xem'}</h4>${D?`<div class="big">${D.p} trận</div><p>${D.w} thắng · ${D.l} thua · <b>${pct(D)}%</b></p>`:'<p class="muted">Không có buổi chơi</p>'}</div></div>
   ${topP?`<p class="small">Hay đánh cặp nhất với <b>${esc(nm(topP[0]))}</b> (${topP[1]} trận).</p>`:''}
   ${acts}
-  ${days.length?`<h3>Theo từng buổi</h3><div class="scroll"><table><thead><tr><th>Ngày</th><th class="n">Trận</th><th class="n">Thắng</th><th class="n">Thua</th><th class="n">Tỉ lệ</th></tr></thead><tbody>${days.map(([d,x])=>`<tr><td>${esc(fmtDate(d))}</td><td class="n">${x.p}</td><td class="n">${x.w}</td><td class="n">${x.l}</td><td class="n">${pct(x)}%</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Chưa đánh trận nào.</p>'}
+  ${days.length?`<h3>Theo từng buổi</h3><div class="scroll"><table><thead><tr><th>Ngày</th><th class="n">Trận</th><th class="n">Thắng</th><th class="n">Thua</th><th class="n">Tỉ lệ</th><th class="n">Elo</th></tr></thead><tbody>${days.map(([d,x])=>{const dd=(ELOC.sd[d]||{})[id];return`<tr><td>${esc(fmtShort(d))}</td><td class="n">${x.p}</td><td class="n">${x.w}</td><td class="n">${x.l}</td><td class="n">${pct(x)}%</td><td class="n">${dd==null?'<span class="gt">—</span>':`<span class="delta${dCls(dd)}">${fmtD(dd)}</span>`}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="muted">Chưa đánh trận nào.</p>'}
   ${recent.length?`<h3>Trận gần đây</h3><ul class="hist">${recent.map(x=>{const mt=x.a.includes(id)?x.a:x.b,op=x.a.includes(id)?x.b:x.a,won=(x.w==='a'?x.a:x.b).includes(id);return`<li><span class="tag${won?'':' l'}">${won?'Thắng':'Thua'}</span>cùng <b>${esc(nm(mt.find(y=>y!==id)))}</b> gặp ${op.map(y=>esc(nm(y))).join(' & ')} <span class="muted">· ${esc(fmtShort(x.date))}</span></li>`}).join('')}</ul>`:''}`;
 }
 function courtFormHTML(){
@@ -725,6 +795,10 @@ function renderModal(){
   if(modal.k==='confirm')body=`<h2>${esc(modal.title)}</h2><p>${esc(modal.text)}</p><div class="acts"><button class="btn pri" data-act="ok">${esc(modal.ok)}</button><button class="btn" data-act="close">Thôi</button></div>`;
   if(modal.k==='edit')body=editHTML();
   if(modal.k==='court')body=courtFormHTML();
+  if(modal.k==='status')body=sess()?statusHTML(sess()):'';
+  if(modal.k==='end'){const s=sess();body=s?`<div class="ph" style="grid-template-columns:minmax(0,1fr) auto"><h2>Kết thúc buổi?</h2><button class="btn sm" data-act="close">Đóng</button></div>
+  <p class="small" style="margin-top:0">Đây là bảng tổng kết dự kiến. Bấm "Kết thúc và cộng Elo" thì điểm Elo mới được cộng vào bảng xếp hạng chung. Sau này vẫn mở lại buổi được nếu cần sửa.</p>${summaryHTML(s,true)}
+  <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="end-ok">Kết thúc và cộng Elo</button><button class="btn" data-act="close">Thôi</button></div>`:''}
   if(modal.k==='guest')body=`<div class="ph" style="grid-template-columns:minmax(0,1fr) auto"><h2>Khách của ${esc(nm(modal.of))}</h2><button class="btn sm" data-act="${modal.prev?'gback':'close'}">${modal.prev?'Quay lại':'Đóng'}</button></div>
   <div class="fgrid"><label class="w">Tên khách<input type="text" id="g-name" placeholder="Ví dụ: Lan" autocomplete="off"></label>
   <label>Giới tính<select id="g-g"><option value="M">Nam</option><option value="F">Nữ</option></select></label><label>Trình độ<select id="g-lv">${LV.map(([v,t])=>`<option value="${v}"${v===3?' selected':''}>${t} (${v})</option>`).join('')}</select></label></div>
@@ -780,7 +854,7 @@ const A={
     const ids=setup.assign.flat();
     const s={id:curDate,date:curDate,venue:(setup.venue||'').trim(),host:(setup.host||'').trim()||DEF_HOST,fee:{court:0,shuttle:0},courtsN:setup.courts,present:ids,left:[],guests:clone(setup.guests),courts:setup.assign.map((players,i)=>({id:'c'+(i+1),no:String(setup.nos[i]||i+1).trim(),players:[...players],cur:null})),matches:[],created:Date.now()};
     fillIdle(s);put('sessions',curDate,s);clearDraft();setup.dirty=false;window.scrollTo(0,0);const sec=$('#v-session');sec.classList.remove('enter');void sec.offsetWidth;sec.classList.add('enter');setTimeout(()=>sec.classList.remove('enter'),1200)},
-  win:b=>{const cid=b.dataset.c,side=b.dataset.s;flash[cid]={side,t:Date.now()};mutate(s=>{const c=s.courts.find(x=>x.id===cid);if(!c||!c.cur)return;s.matches=s.matches||[];s.matches.push({id:uid(),c:cid,a:c.cur.a,b:c.cur.b,w:side,type:c.cur.type,t:Date.now()});c.cur=null;c.cur=pickNext(s,c)});try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}setTimeout(render,1700)},
+  win:b=>{const cid=b.dataset.c,side=b.dataset.s;flash[cid]={side,t:Date.now()};mutate(s=>{const c=s.courts.find(x=>x.id===cid);if(!c||!c.cur)return;s.matches=s.matches||[];s.matches.push({id:uid(),c:cid,no:c.no,a:c.cur.a,b:c.cur.b,w:side,type:c.cur.type,t:Date.now()});c.cur=null;c.cur=pickNext(s,c)});try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}setTimeout(render,1700)},
   swap:b=>mutate(s=>{const c=s.courts.find(x=>x.id===b.dataset.c);if(!c.cur)return;const sp=splitsOf([...c.cur.a,...c.cur.b],pairCount(s));const i=sp.findIndex(x=>sameSet(x.A,c.cur.a)||sameSet(x.A,c.cur.b));const n=sp[(i+1)%3];c.cur={a:n.A,b:n.B,type:typeOf(n.A,n.B)}}),
   fill:b=>mutate(s=>{const c=s.courts.find(x=>x.id===b.dataset.c);c.cur=pickNext(s,c)}),
   undo:b=>{const cid=b.dataset.c,s=sess(),last=[...(s.matches||[])].reverse().find(m=>m.c===cid);if(!last)return;
@@ -813,13 +887,69 @@ const A={
   archive:b=>{const m=M(b.dataset.id);confirmBox('Xoá '+m.name+'?','Người này sẽ ẩn khỏi danh sách, lịch sử trận vẫn giữ. Có thể khôi phục lại.','Xoá',()=>put('members',m.id,{...m,archived:true}))},
   restore:b=>{const m=M(b.dataset.id);put('members',m.id,{...m,archived:false})},
   rs:b=>{rankScope=b.dataset.v;render()},
+  status:()=>{modal={k:'status'};renderModal()},
+  end:()=>{const s=sess();if(!s)return;if(!(s.matches||[]).length){toast('Buổi này chưa có trận nào');return}modal={k:'end'};renderModal()},
+  'end-ok':()=>{mutate(s=>{s.ended=true;s.endedAt=Date.now()});closeModal();window.scrollTo({top:0,behavior:'smooth'});toast('Đã kết thúc buổi và cộng Elo')},
+  reopen:()=>confirmBox('Mở lại buổi này?','Buổi sẽ quay lại để ghi tiếp hoặc sửa kết quả. Elo của buổi tạm rút khỏi bảng xếp hạng cho đến khi bạn bấm Kết thúc lần nữa.','Mở lại',()=>mutate(s=>{s.ended=false})),
   'copy-money':()=>{const s=sess();if(!s)return;const m=split(s);if(!m.total){toast('Nhập tiền sân và tiền cầu trước');return}
     const t=`Cầu lông ${fmtDate(s.date||s.id)}${venueOf(s)?' · '+venueOf(s):''}\nTiền sân: ${vnd(m.court)}\nTiền cầu: ${vnd(m.shuttle)}\nTổng: ${vnd(m.total)} / ${m.n} người${m.g?' (gồm '+m.g+' khách)':''}\nMỗi người: ${vnd(m.per)}\nGửi host ${hostOf(s)} nhé!`;
     navigator.clipboard.writeText(t).then(()=>toast('Đã chép, dán vào nhóm chat là xong'),()=>toast('Máy chặn sao chép, hãy chụp màn hình'))},
   'bak-save':()=>download('du-tuyen-olympic-'+today()+'.json',JSON.stringify({app:'du-tuyen-olympic',v:1,members:S.members,sessions:S.sessions})),
   'clear-sample':()=>confirmBox('Xoá dữ liệu mẫu?','Thành viên và buổi chơi mẫu sẽ bị xoá. Dữ liệu bạn tự nhập giữ nguyên.','Xoá dữ liệu mẫu',()=>{for(const s of Object.values(S.sessions))if(s.sample)put('sessions',s.id,null,true);for(const m of Object.values(S.members))if(m.sample)put('members',m.id,null,true);render()})
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const f=A[b.dataset.act];if(f)f(b,e)});
+/* Drag a name (long-press on phones) onto another name to swap places, or onto another court to move there */
+let drag=null,pend=null,noClick=false;
+function inCurOf(c,id){return!!c.cur&&[...c.cur.a,...c.cur.b].includes(id)}
+function repCur(c,x,y){if(!c.cur)return;const r=t=>t.map(z=>z===x?y:z===y?x:z);c.cur.a=r(c.cur.a);c.cur.b=r(c.cur.b);c.cur.type=typeOf(c.cur.a,c.cur.b)}
+function doDrop(A,kind,cid,B){
+  const s0=sess();if(!s0||s0.ended||!canWrite)return;
+  const ca0=s0.courts.find(c=>c.players.includes(A)),cb0=s0.courts.find(c=>c.id===cid);if(!ca0||!cb0)return;
+  if(kind==='p'&&(!B||B===A))return;
+  if(kind==='court'&&ca0===cb0&&!inCurOf(ca0,A))return;
+  if(kind==='court'&&ca0!==cb0&&cb0.players.length>=MAXC){toast(cName(cb0)+' đã đủ 9 người, thả lên một người để đổi chỗ');return}
+  let msg='';
+  mutate(s=>{
+    const ca=s.courts.find(c=>c.players.includes(A)),cb=s.courts.find(c=>c.id===cid);
+    if(kind==='p'){
+      if(ca===cb){const ia=inCurOf(ca,A),ib=inCurOf(ca,B);if(!ia&&!ib)return;repCur(ca,A,B);msg=ia&&ib?'Đã đổi vị trí '+nm(A)+' và '+nm(B):'Đã thay người: '+(ia?nm(B)+' vào sân':nm(A)+' vào sân')}
+      else{const ia=inCurOf(ca,A),ib=inCurOf(cb,B);ca.players=ca.players.map(x=>x===A?B:x);cb.players=cb.players.map(x=>x===B?A:x);
+        if(ia){const r=t=>t.map(z=>z===A?B:z);ca.cur.a=r(ca.cur.a);ca.cur.b=r(ca.cur.b);ca.cur.type=typeOf(ca.cur.a,ca.cur.b)}
+        if(ib){const r=t=>t.map(z=>z===B?A:z);cb.cur.a=r(cb.cur.a);cb.cur.b=r(cb.cur.b);cb.cur.type=typeOf(cb.cur.a,cb.cur.b)}
+        msg='Đã đổi chỗ: '+nm(A)+' sang '+cName(cb)+', '+nm(B)+' sang '+cName(ca)}
+    }else{
+      if(ca===cb){subOut(s,ca,A);msg=nm(A)+' ra ghế chờ'}
+      else{subOut(s,ca,A);ca.players=ca.players.filter(x=>x!==A);cb.players.push(A);msg=nm(A)+' chuyển sang '+cName(cb)}
+    }
+    fillIdle(s);
+  });
+  if(msg)toast(msg);
+}
+function dTarget(x,y){const el=document.elementFromPoint(x,y);const t=el&&el.closest('[data-drop]');return t&&!t.classList.contains('dsrc')?t:null}
+function dStart(el,x,y){
+  drag={el,id:el.dataset.id,x,y,over:null};el.classList.add('dsrc');document.body.classList.add('dragging');
+  const g=document.createElement('div');g.className='ghost';g.textContent=nm(drag.id);document.body.appendChild(g);drag.g=g;dMove(x,y);
+  try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}
+  requestAnimationFrame(autoScroll);
+}
+function autoScroll(){if(!drag)return;const y=drag.y,h=innerHeight,top=90,bot=h-(innerWidth<900?170:90);let v=0;
+  if(y<top)v=-Math.ceil((top-y)/5);else if(y>bot)v=Math.ceil((y-bot)/5);
+  if(v){window.scrollBy(0,v);dMove(drag.x,drag.y)}requestAnimationFrame(autoScroll)}
+function dMove(x,y){if(!drag)return;drag.x=x;drag.y=y;drag.g.style.transform=`translate(${x}px,${y}px) translate(-50%,-150%) scale(1.06)`;
+  const t=dTarget(x,y);if(t!==drag.over){drag.over&&drag.over.classList.remove('dropok');drag.over=t;t&&t.classList.add('dropok')}}
+function dEnd(cancel){if(!drag)return;const d=drag;drag=null;d.g.remove();d.el.classList.remove('dsrc');d.over&&d.over.classList.remove('dropok');document.body.classList.remove('dragging');
+  noClick=true;setTimeout(()=>noClick=false,450);
+  if(!cancel&&d.over){const t=d.over;doDrop(d.id,t.dataset.drop,t.dataset.c,t.dataset.id)}}
+document.addEventListener('touchstart',e=>{if(!canWrite||e.touches.length>1)return;const el=e.target.closest('[data-drag]');if(!el)return;const t=e.touches[0];
+  pend={el,x:t.clientX,y:t.clientY,tm:setTimeout(()=>{if(pend){dStart(pend.el,pend.x,pend.y);pend=null}},300)}},{passive:true});
+document.addEventListener('touchmove',e=>{const t=e.touches[0];if(drag){e.preventDefault();dMove(t.clientX,t.clientY);return}
+  if(pend&&Math.hypot(t.clientX-pend.x,t.clientY-pend.y)>10){clearTimeout(pend.tm);pend=null}},{passive:false});
+document.addEventListener('touchend',e=>{if(pend){clearTimeout(pend.tm);pend=null}if(drag){e.preventDefault();dEnd(false)}},{passive:false});
+document.addEventListener('touchcancel',()=>{if(pend){clearTimeout(pend.tm);pend=null}dEnd(true)});
+document.addEventListener('contextmenu',e=>{if(drag||e.target.closest('[data-drag]'))e.preventDefault()});
+document.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||!canWrite||e.button!==0)return;const el=e.target.closest('[data-drag]');if(el)pend={el,x:e.clientX,y:e.clientY,mouse:true}});
+document.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;if(drag){dMove(e.clientX,e.clientY);return}if(pend&&pend.mouse&&Math.hypot(e.clientX-pend.x,e.clientY-pend.y)>6){dStart(pend.el,e.clientX,e.clientY);pend=null}});
+document.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')return;if(pend&&pend.mouse)pend=null;if(drag)dEnd(false)});
+document.addEventListener('click',e=>{if(noClick){e.preventDefault();e.stopPropagation();return}const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const f=A[b.dataset.act];if(f)f(b,e)});
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='d-date'&&t.value){curDate=t.value;render()}
