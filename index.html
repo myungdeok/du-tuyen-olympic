@@ -568,7 +568,7 @@ function renderSession(){
     <span class="k"><b>${s.present.length}</b> người${s.present.filter(isG).length?' ('+s.present.filter(isG).length+' khách)':''}</span><span class="k"><b>${s.courts.length}</b> sân</span><span class="k"><b>${(s.matches||[]).length}</b> trận</span>
     ${s.ended?'<span class="endbadge end">Đã kết thúc</span>':canWrite?'<button class="btn sm end" data-act="edit-sess">Sửa buổi</button>':''}
     <div class="venue">${venueOf(s)?`<span>${ICON.pin}<b>${esc(venueOf(s))}</b></span>`:''}<span>${ICON.host}Host <b>${esc(hostOf(s))}</b></span></div></div>
-    ${s.ended?`<section class="panel" style="margin-bottom:16px"><h2>Bảng tổng kết</h2>${summaryHTML(s,false)}${canWrite?'<div class="acts" style="margin-top:12px"><button class="btn sm" data-act="reopen">Mở lại buổi</button></div>':''}</section>`
+    ${s.ended?`<section class="panel" style="margin-bottom:16px"><h2>Bảng tổng kết</h2>${summaryHTML(s,false)}${canWrite?'<div class="acts" style="margin-top:12px"><button class="btn sm" data-act="reopen">Mở lại buổi</button><button class="btn sm" data-act="delete-sess">Xoá buổi này</button></div>':''}</section>`
       :`<div class="sbtns"><button class="btn sm" data-act="status">Trạng thái: ai đánh bao nhiêu trận</button>${canWrite?'<button class="btn sm gold" data-act="end">Kết thúc buổi</button>':''}</div>`}
     ${moneyHTML(s)}`);
   if(s.ended){courtsEl.innerHTML='';courtsEl.__h='';setHTML($('#s-jump'),'')}
@@ -883,7 +883,7 @@ const A={
       for(const id of added)addToBest(s,id);
       fillIdle(s);
     });closeModal();const big=sess().courts.find(c=>c.players.length>MAXC);if(big)toast(cName(big)+' đang có '+big.players.length+' người, nên thêm sân')},
-  'delete-sess':()=>{const s=sess();confirmBox('Xoá buổi này?',`Toàn bộ ${(s.matches||[]).length} trận của ${fmtDate(s.date||s.id)} sẽ bị xoá khỏi thống kê.`,'Xoá buổi',()=>put('sessions',s.id,null))},
+  'delete-sess':()=>{const s=sess();confirmBox('Xoá buổi này?',`Toàn bộ ${(s.matches||[]).length} trận của ${fmtDate(s.date||s.id)} sẽ bị xoá khỏi thống kê${s.ended?' và Elo của buổi này bị rút lại':''}. Không hoàn tác được.`,'Xoá buổi',()=>{put('sessions',s.id,null);setup.date=null;toast('Đã xoá buổi '+fmtShort(s.date||s.id))})},
   archive:b=>{const m=M(b.dataset.id);confirmBox('Xoá '+m.name+'?','Người này sẽ ẩn khỏi danh sách, lịch sử trận vẫn giữ. Có thể khôi phục lại.','Xoá',()=>put('members',m.id,{...m,archived:true}))},
   restore:b=>{const m=M(b.dataset.id);put('members',m.id,{...m,archived:false})},
   rs:b=>{rankScope=b.dataset.v;render()},
