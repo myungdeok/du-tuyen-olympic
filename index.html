@@ -556,6 +556,11 @@ function moneyHTML(s){
 function noteOf(m){if(!m.total)return'Nhập tiền sân và tiền cầu, app tự chia đều cho tất cả người có mặt (kể cả người về sớm).';return m.extra?`Chia đúng là ${vnd(m.exact)}, làm tròn lên ${vnd(m.per)}; dư ${vnd(m.extra)}.`:'Chia vừa đủ, không dư.'}
 function moneyPreview(){const s=sess();if(!s)return;const m=split({...s,fee:{court:parseVnd($('#f-court').value),shuttle:parseVnd($('#f-shut').value)}});$('#mo-total').textContent=vnd(m.total);$('#mo-per').textContent=vnd(m.per);$('#mo-note').textContent=noteOf(m)}
 function saveMoney(){const s=sess();if(!s)return;const f={court:parseVnd($('#f-court').value),shuttle:parseVnd($('#f-shut').value)};const o=s.fee||{};if(o.court===f.court&&o.shuttle===f.shuttle)return;mutate(x=>{x.fee=f})}
+/* Unfinished setup is kept on this device per date, so closing the app mid-way loses nothing */
+const DKEY='dto-draft-v1';
+function saveDraft(){setup.dirty=true;setup.savedAt=Date.now();try{const{pick,...r}=setup;localStorage.setItem(DKEY,JSON.stringify({...r,sel:[...setup.sel]}))}catch(e){}}
+function loadDraft(date){try{const d=JSON.parse(localStorage.getItem(DKEY)||'null');if(d&&d.date===date){d.sel=new Set(d.sel||[]);d.pick=null;d.guests=d.guests||{};d.nos=d.nos||[];return d}}catch(e){}return null}
+function clearDraft(){try{localStorage.removeItem(DKEY)}catch(e){}}
 const setupIds=()=>[...[...setup.sel].filter(id=>S.members[id]),...Object.keys(setup.guests)];
 function setupHint(){
   const ids=setupIds(),n=ids.length,k=Object.keys(setup.guests).length,c=setup.courts,lo=Math.floor(n/c),hi=Math.ceil(n/c);
@@ -573,6 +578,7 @@ function ensureAssign(force){
   setup.assign=tmp.courts.map(c=>c.players);setup.akey=key;setup.pick=null;
 }
 function setupHTML(){
+  if(setup.date!==curDate){const dr=loadDraft(curDate);if(dr){setup={...dr,restored:true};rebuildGX()}}
   if(setup.date!==curDate){const ls=lastSess(curDate);setup={date:curDate,step:1,sel:new Set(),courts:ls?ls.courts.length:3,q:'',nos:ls?ls.courts.map(c=>c.no):[],venue:ls?venueOf(ls):'',host:ls?hostOf(ls):DEF_HOST,guests:{},assign:null,akey:'',pick:null};rebuildGX()}
   while(setup.nos.length<setup.courts)setup.nos.push(String(setup.nos.length+1));
   const mem=active();
@@ -598,7 +604,9 @@ function setupHTML(){
     return`<div class="acol${tgt?' tgt':''}" data-act="adrop" data-i="${i}"><div class="ahead"><b>Sân ${esc(setup.nos[i]||i+1)}</b><span class="cnt${n>MAXC||n<4?' bad':''}">${n}/${MAXC}</span></div><p class="ameta">${men} nam · ${n-men} nữ · điểm trung bình ${avg}</p>
     <div class="chips">${ids.map(id=>`<button class="chip${setup.pick===id?' sel':''}${isG(id)?' gs':''}" data-act="apick" data-id="${esc(id)}">${esc(nm(id))} <span class="c">${esc(lvName(lv(id)))}${isG(id)?' · khách':''}</span></button>`).join('')}</div>${tgt?`<span class="drop">${n>=MAXC?'Sân đã đủ 9 người':'Chạm để chuyển vào đây'}</span>`:''}</div>`}).join('')}</div>
   <div class="wfoot stk"><button class="btn" data-act="areset">Chia tự động lại</button><button class="btn pri" data-act="create"${canWrite?'':' disabled'}>Bắt đầu buổi chơi</button></div>`;}
-  return`<section class="panel" id="setup"><h2>Tạo buổi chơi</h2><p class="muted small" style="margin:-6px 0 0">${esc(fmtDate(curDate))}</p>${wiz}<div class="wbody" data-step="${st}">${body}</div></section>`;
+  const t=setup.savedAt?new Date(setup.savedAt):null;
+  const note=setup.restored&&setup.dirty?`<div class="banner" style="margin:12px 0 0"><span>Đang tiếp tục phần bạn nhập dở${t?' lúc '+pad(t.getHours())+':'+pad(t.getMinutes()):''}.</span><button class="btn sm" data-act="draft-reset">Làm lại từ đầu</button></div>`:'';
+  return`<section class="panel" id="setup"><h2>Tạo buổi chơi</h2><p class="muted small" style="margin:-6px 0 0">${esc(fmtDate(curDate))}</p>${note}${wiz}<div class="wbody" data-step="${st}">${body}</div></section>`;
 }
 
 function courtHTML(s,c,st){
@@ -746,31 +754,32 @@ function demo(){
 const A={
   'go-date':b=>{curDate=b.dataset.d;render()},
   jump:b=>{const el=$('#court-'+b.dataset.c);el&&el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
-  cdec:()=>{setup.courts=Math.max(1,setup.courts-1);render()},
-  cinc:()=>{setup.courts=Math.min(20,setup.courts+1);render()},
-  'sel-all':()=>{active().forEach(m=>setup.sel.add(m.id));document.querySelectorAll('[data-sel]').forEach(i=>i.checked=true);updateHint()},
-  'sel-none':()=>{setup.sel.clear();document.querySelectorAll('[data-sel]').forEach(i=>i.checked=false);updateHint()},
+  cdec:()=>{setup.courts=Math.max(1,setup.courts-1);saveDraft();render()},
+  cinc:()=>{setup.courts=Math.min(20,setup.courts+1);saveDraft();render()},
+  'sel-all':()=>{active().forEach(m=>setup.sel.add(m.id));document.querySelectorAll('[data-sel]').forEach(i=>i.checked=true);saveDraft();updateHint()},
+  'sel-none':()=>{setup.sel.clear();document.querySelectorAll('[data-sel]').forEach(i=>i.checked=false);saveDraft();updateHint()},
   demo:()=>demo(),
-  wstep:b=>{setup.step=+b.dataset.n;render();scrollSetup()},
-  wnext:()=>{if(setup.step===2&&!setupHint().ok)return;setup.step=Math.min(3,setup.step+1);render();scrollSetup()},
+  wstep:b=>{setup.step=+b.dataset.n;saveDraft();render();scrollSetup()},
+  wnext:()=>{if(setup.step===2&&!setupHint().ok)return;setup.step=Math.min(3,setup.step+1);if(setup.step===3)ensureAssign();saveDraft();render();scrollSetup()},
   'add-guest':b=>{const ctx=b.dataset.ctx||'setup';modal={k:'guest',of:b.dataset.of,ctx,prev:ctx==='edit'?modal:null};renderModal();setTimeout(()=>{const i=$('#g-name');i&&i.focus()},350)},
   gback:()=>{modal=modal.prev;renderModal()},
   'save-guest':b=>{const name=$('#g-name').value.trim();if(!name){$('#g-name').focus();return}
     const g={id:'g'+uid(),name,gender:$('#g-g').value,level:+$('#g-lv').value,of:modal.of,guest:true};
-    if(modal.ctx==='edit'){modal.prev.guests[g.id]=g;modal.prev.sel.add(g.id);modal.prev.sel.add(g.of)}else{setup.guests[g.id]=g;setup.sel.add(g.of)}
+    if(modal.ctx==='edit'){modal.prev.guests[g.id]=g;modal.prev.sel.add(g.id);modal.prev.sel.add(g.of)}else{setup.guests[g.id]=g;setup.sel.add(g.of);saveDraft()}
     rebuildGX();toast('Đã thêm khách '+name);
     if(b.dataset.more){$('#g-name').value='';$('#g-name').focus();return}
     if(modal.ctx==='edit'){modal=modal.prev;renderModal()}else{closeModal();render()}},
-  'rm-guest':b=>{delete setup.guests[b.dataset.id];rebuildGX();render()},
+  'rm-guest':b=>{delete setup.guests[b.dataset.id];rebuildGX();saveDraft();render()},
   apick:b=>{const id=b.dataset.id;setup.pick=setup.pick===id?null:id;render()},
   adrop:b=>{if(!setup.pick)return;const i=+b.dataset.i,to=setup.assign[i];if(to.includes(setup.pick))return;if(to.length>=MAXC){toast('Sân đã đủ 9 người');return}
-    setup.assign=setup.assign.map(a=>a.filter(x=>x!==setup.pick));setup.assign[i].push(setup.pick);setup.pick=null;render()},
-  areset:()=>{ensureAssign(true);render()},
+    setup.assign=setup.assign.map(a=>a.filter(x=>x!==setup.pick));setup.assign[i].push(setup.pick);setup.pick=null;saveDraft();render()},
+  areset:()=>{ensureAssign(true);saveDraft();render()},
+  'draft-reset':()=>{clearDraft();setup.date=null;rebuildGX();render()},
   create:()=>{ensureAssign();const bad=setup.assign.findIndex(a=>a.length<4||a.length>MAXC);
     if(bad>=0){const a=setup.assign[bad];toast('Sân '+(setup.nos[bad]||bad+1)+' đang có '+a.length+' người, cần từ 4 đến 9');return}
     const ids=setup.assign.flat();
     const s={id:curDate,date:curDate,venue:(setup.venue||'').trim(),host:(setup.host||'').trim()||DEF_HOST,fee:{court:0,shuttle:0},courtsN:setup.courts,present:ids,left:[],guests:clone(setup.guests),courts:setup.assign.map((players,i)=>({id:'c'+(i+1),no:String(setup.nos[i]||i+1).trim(),players:[...players],cur:null})),matches:[],created:Date.now()};
-    fillIdle(s);put('sessions',curDate,s);window.scrollTo(0,0);const sec=$('#v-session');sec.classList.remove('enter');void sec.offsetWidth;sec.classList.add('enter');setTimeout(()=>sec.classList.remove('enter'),1200)},
+    fillIdle(s);put('sessions',curDate,s);clearDraft();setup.dirty=false;window.scrollTo(0,0);const sec=$('#v-session');sec.classList.remove('enter');void sec.offsetWidth;sec.classList.add('enter');setTimeout(()=>sec.classList.remove('enter'),1200)},
   win:b=>{const cid=b.dataset.c,side=b.dataset.s;flash[cid]={side,t:Date.now()};mutate(s=>{const c=s.courts.find(x=>x.id===cid);if(!c||!c.cur)return;s.matches=s.matches||[];s.matches.push({id:uid(),c:cid,a:c.cur.a,b:c.cur.b,w:side,type:c.cur.type,t:Date.now()});c.cur=null;c.cur=pickNext(s,c)});try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}setTimeout(render,1700)},
   swap:b=>mutate(s=>{const c=s.courts.find(x=>x.id===b.dataset.c);if(!c.cur)return;const sp=splitsOf([...c.cur.a,...c.cur.b],pairCount(s));const i=sp.findIndex(x=>sameSet(x.A,c.cur.a)||sameSet(x.A,c.cur.b));const n=sp[(i+1)%3];c.cur={a:n.A,b:n.B,type:typeOf(n.A,n.B)}}),
   fill:b=>mutate(s=>{const c=s.courts.find(x=>x.id===b.dataset.c);c.cur=pickNext(s,c)}),
@@ -814,13 +823,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='d-date'&&t.value){curDate=t.value;render()}
-  else if(t.dataset.sel){t.checked?setup.sel.add(t.dataset.sel):setup.sel.delete(t.dataset.sel);updateHint()}
+  else if(t.dataset.sel){t.checked?setup.sel.add(t.dataset.sel):setup.sel.delete(t.dataset.sel);saveDraft();updateHint()}
   else if(t.dataset.esel){t.checked?modal.sel.add(t.dataset.esel):modal.sel.delete(t.dataset.esel);const c=$('#e-count');if(c)c.textContent=modal.sel.size+' người'}
   else if(t.id==='e-re'){modal.re=t.checked}
   else if(t.dataset.lv){const m=M(t.dataset.lv);if(m)put('members',m.id,{...m,level:+t.value})}
   else if(t.id==='r-date'){rankDate=t.value;render()}
   else if(t.id==='f-court'||t.id==='f-shut')saveMoney()
-  else if(t.id==='s-courts'){setup.courts=Math.max(1,Math.min(20,+t.value||1));render()}
+  else if(t.id==='s-courts'){setup.courts=Math.max(1,Math.min(20,+t.value||1));saveDraft();render()}
   else if(t.id==='e-courts'){modal.courts=Math.max(1,Math.min(20,+t.value||1));renderModal()}
   else if(t.id==='bak-file'&&t.files[0]){const f=t.files[0];t.value='';f.text().then(txt=>{let j;try{j=JSON.parse(txt)}catch(e){toast('File không đúng định dạng');return}
     if(!j||j.app!=='du-tuyen-olympic'||typeof j.members!=='object'){toast('Đây không phải file sao lưu của Dự tuyển Olympic');return}
@@ -830,9 +839,9 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.id==='s-q'){setup.q=t.value;const q=t.value.toLowerCase();document.querySelectorAll('#s-pick .prow').forEach(l=>l.hidden=!!q&&!l.dataset.name.includes(q))}
-  else if(t.dataset.ci){setup.nos[+t.dataset.ci]=t.value}
-  else if(t.id==='s-venue'){setup.venue=t.value}
-  else if(t.id==='s-host'){setup.host=t.value}
+  else if(t.dataset.ci){setup.nos[+t.dataset.ci]=t.value;saveDraft()}
+  else if(t.id==='s-venue'){setup.venue=t.value;saveDraft()}
+  else if(t.id==='s-host'){setup.host=t.value;saveDraft()}
   else if(t.id==='e-venue'){modal.venue=t.value}
   else if(t.id==='e-host'){modal.host=t.value}
   else if(t.id==='f-court'||t.id==='f-shut')moneyPreview()
@@ -849,6 +858,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('toggle',e=>{if(e.target.id==='money')moneyOpen=e.target.open},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal)closeModal()});
 window.addEventListener('resize',movePill);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&setup.dirty&&setup.date&&!S.sessions[setup.date])saveDraft()});
 function route(){
   const h=location.hash.slice(1),nv=h==='thanh-vien'?'members':h==='xep-hang'?'rank':'session',changed=nv!==view||!booted;
   view=nv;render();booted=true;
