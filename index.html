@@ -361,6 +361,9 @@ const isG=id=>!S.members[id]&&!!GX[id];
 const nm=id=>M(id)?M(id).name:'(đã xoá)';
 const lv=id=>(M(id)&&M(id).level)||1;
 const gd=id=>(M(id)&&M(id).gender)||'M';
+/* Balance score: women count one level lower than men with the same label */
+const FEM_OFFSET=1;
+const ev=id=>lv(id)-(gd(id)==='F'?FEM_OFFSET:0);
 const active=()=>Object.values(S.members).filter(m=>!m.archived).sort((a,b)=>String(a.name).localeCompare(String(b.name),'vi'));
 const sess=()=>S.sessions[curDate];
 const sessDates=()=>Object.keys(S.sessions).sort().reverse();
@@ -372,7 +375,7 @@ function dayInfo(s){const st={};(s.matches||[]).forEach((m,i)=>{for(const id of 
 function pairCount(s){const pc={};for(const m of s.matches||[])for(const t of [m.a,m.b]){const k=[...t].sort().join('|');pc[k]=(pc[k]||0)+1}return pc}
 const males=ids=>ids.filter(id=>gd(id)==='M').length;
 function typeOf(A,B){const g=males([...A,...B]);if(g===4)return'Đôi nam';if(g===0)return'Đôi nữ';if(g===2&&males(A)===1)return'Đôi nam nữ';return'Đôi tự do'}
-function evalSplit(A,B,pc){const la=lv(A[0])+lv(A[1]),lb=lv(B[0])+lv(B[1]),d=Math.abs(la-lb);let s=d*4+(d>1?100*(d-1):0);if(males([...A,...B])===2&&males(A)!==1)s+=30;s+=3*((pc[[...A].sort().join('|')]||0)+(pc[[...B].sort().join('|')]||0));return{A,B,s,d}}
+function evalSplit(A,B,pc){const la=ev(A[0])+ev(A[1]),lb=ev(B[0])+ev(B[1]),d=Math.abs(la-lb);let s=d*4+(d>1?100*(d-1):0);if(males([...A,...B])===2&&males(A)!==1)s+=30;s+=3*((pc[[...A].sort().join('|')]||0)+(pc[[...B].sort().join('|')]||0));return{A,B,s,d}}
 function splitsOf(f,pc){return[[[f[0],f[1]],[f[2],f[3]]],[[f[0],f[2]],[f[1],f[3]]],[[f[0],f[3]],[f[1],f[2]]]].map(([A,B])=>evalSplit(A,B,pc)).sort((x,y)=>x.s-y.s)}
 const sameSet=(x,y)=>x.length===y.length&&x.every(i=>y.includes(i));
 /* Next four for a court: whoever sat out the last game goes in first, then whoever has played least
@@ -400,7 +403,7 @@ function courtInfo(src,i){const o=src[i];return{no:(o&&o.no)||String(i+1)}}
 function distribute(s,shuffle,info){
   const src=info||s.courts||[];
   const ids=s.present.filter(id=>M(id));const rnd={};ids.forEach(id=>rnd[id]=Math.random());
-  ids.sort((x,y)=>lv(y)-lv(x)||(shuffle?rnd[x]-rnd[y]:String(nm(x)).localeCompare(String(nm(y)),'vi')));
+  ids.sort((x,y)=>ev(y)-ev(x)||(shuffle?rnd[x]-rnd[y]:String(nm(x)).localeCompare(String(nm(y)),'vi')));
   const n=Math.max(1,s.courtsN),base=Math.floor(ids.length/n),ex=ids.length%n;
   /* each court gets an even number of men and of women where possible, strongest players on the first court */
   const men=ids.filter(id=>gd(id)==='M'),wom=ids.filter(id=>gd(id)!=='M');
@@ -417,7 +420,7 @@ function distribute(s,shuffle,info){
 function subOut(s,c,id){
   if(!c.cur||![...c.cur.a,...c.cur.b].includes(id))return;
   const st=dayInfo(s),inCur=[...c.cur.a,...c.cur.b];
-  const w=c.players.filter(x=>x!==id&&!inCur.includes(x)&&M(x)).sort((x,y)=>((st[x]||{p:0}).p-(st[y]||{p:0}).p)||Math.abs(lv(x)-lv(id))-Math.abs(lv(y)-lv(id)));
+  const w=c.players.filter(x=>x!==id&&!inCur.includes(x)&&M(x)).sort((x,y)=>((st[x]||{p:0}).p-(st[y]||{p:0}).p)||Math.abs(ev(x)-ev(id))-Math.abs(ev(y)-ev(id)));
   if(!w.length){c.cur=null;return}
   const r=t=>t.map(x=>x===id?w[0]:x);c.cur.a=r(c.cur.a);c.cur.b=r(c.cur.b);c.cur.type=typeOf(c.cur.a,c.cur.b);
 }
@@ -425,8 +428,8 @@ function fillIdle(s){for(const c of s.courts)if(!c.cur)c.cur=pickNext(s,c)}
 function addToBest(s,id){
   if(!s.present.includes(id))s.present.push(id);
   if(s.courts.some(c=>c.players.includes(id)))return;
-  const avg=c=>c.players.length?c.players.reduce((a,x)=>a+lv(x),0)/c.players.length:lv(id);
-  [...s.courts].sort((x,y)=>((x.players.length>=MAXC)-(y.players.length>=MAXC))||(x.players.length*10+Math.abs(avg(x)-lv(id)))-(y.players.length*10+Math.abs(avg(y)-lv(id))))[0].players.push(id);
+  const avg=c=>c.players.length?c.players.reduce((a,x)=>a+ev(x),0)/c.players.length:ev(id);
+  [...s.courts].sort((x,y)=>((x.players.length>=MAXC)-(y.players.length>=MAXC))||(x.players.length*10+Math.abs(avg(x)-ev(id)))-(y.players.length*10+Math.abs(avg(y)-ev(id))))[0].players.push(id);
 }
 function lastSess(before){const d=sessDates().find(x=>!before||x<before)||sessDates()[0];return d?S.sessions[d]:null}
 const venueOf=s=>s.venue||((s.courts||[])[0]||{}).addr||'';
@@ -590,9 +593,9 @@ function setupHTML(){
     ${gs.filter(g=>g.of===m.id).map(g=>`<div class="grow"><span class="n">${esc(g.name)}</span><span class="gt">${g.gender==='F'?'Nữ':'Nam'}</span>${lvChip(g.level)}<button class="xb" data-act="rm-guest" data-id="${esc(g.id)}" aria-label="Xoá khách ${esc(g.name)}">×</button></div>`).join('')}</div>`}).join('')}</div>
   <div class="wfoot stk"><b id="s-hint" class="${h.warn?'warn':''}">${esc(h.t)}</b><button class="btn pri" data-act="wnext" id="s-next"${h.ok?'':' disabled'}>Tiếp: chia sân</button></div>`;}
   if(st===3){ensureAssign();
-    body=`<p class="small muted" style="margin:0">App đã chia theo trình và giới tính. Muốn đổi: chạm vào một người, rồi chạm vào sân muốn chuyển tới.</p>
-  <div class="assign">${setup.assign.map((ids,i)=>{const n=ids.length,men=males(ids),avg=n?(ids.reduce((a,x)=>a+lv(x),0)/n).toFixed(1).replace('.',','):'0',tgt=setup.pick&&!ids.includes(setup.pick);
-    return`<div class="acol${tgt?' tgt':''}" data-act="adrop" data-i="${i}"><div class="ahead"><b>Sân ${esc(setup.nos[i]||i+1)}</b><span class="cnt${n>MAXC||n<4?' bad':''}">${n}/${MAXC}</span></div><p class="ameta">${men} nam · ${n-men} nữ · trình trung bình ${avg}</p>
+    body=`<p class="small muted" style="margin:0">App đã chia theo trình và giới tính (khi cân trình, nữ tính thấp hơn nam 1 bậc). Muốn đổi: chạm vào một người, rồi chạm vào sân muốn chuyển tới.</p>
+  <div class="assign">${setup.assign.map((ids,i)=>{const n=ids.length,men=males(ids),avg=n?(ids.reduce((a,x)=>a+ev(x),0)/n).toFixed(1).replace('.',','):'0',tgt=setup.pick&&!ids.includes(setup.pick);
+    return`<div class="acol${tgt?' tgt':''}" data-act="adrop" data-i="${i}"><div class="ahead"><b>Sân ${esc(setup.nos[i]||i+1)}</b><span class="cnt${n>MAXC||n<4?' bad':''}">${n}/${MAXC}</span></div><p class="ameta">${men} nam · ${n-men} nữ · điểm trung bình ${avg}</p>
     <div class="chips">${ids.map(id=>`<button class="chip${setup.pick===id?' sel':''}${isG(id)?' gs':''}" data-act="apick" data-id="${esc(id)}">${esc(nm(id))} <span class="c">${esc(lvName(lv(id)))}${isG(id)?' · khách':''}</span></button>`).join('')}</div>${tgt?`<span class="drop">${n>=MAXC?'Sân đã đủ 9 người':'Chạm để chuyển vào đây'}</span>`:''}</div>`}).join('')}</div>
   <div class="wfoot stk"><button class="btn" data-act="areset">Chia tự động lại</button><button class="btn pri" data-act="create"${canWrite?'':' disabled'}>Bắt đầu buổi chơi</button></div>`;}
   return`<section class="panel" id="setup"><h2>Tạo buổi chơi</h2><p class="muted small" style="margin:-6px 0 0">${esc(fmtDate(curDate))}</p>${wiz}<div class="wbody" data-step="${st}">${body}</div></section>`;
@@ -606,7 +609,7 @@ function courtHTML(s,c,st){
   const played=(s.matches||[]).filter(m=>m.c===c.id).length;
   const pl=(id,k,t)=>`<button class="pl ${t} p${k}" data-act="prof" data-id="${esc(id)}"><b>${esc(nm(id))}</b><small>${isG(id)?'Khách · ':''}${esc(lvName(lv(id)))} · ${(st[id]||{p:0}).p} trận</small></button>`;
   let mid='';
-  if(cur){const la=lv(cur.a[0])+lv(cur.a[1]),lb=lv(cur.b[0])+lv(cur.b[1]),d=Math.abs(la-lb);
+  if(cur){const la=ev(cur.a[0])+ev(cur.a[1]),lb=ev(cur.b[0])+ev(cur.b[1]),d=Math.abs(la-lb);
     mid=`<div class="sides"><span>Đội A · <b>${la}</b></span><span class="bal${d>1?' bad':''}">${d===0?'Cân trình':'Lệch '+d}</span><span class="r"><b>${lb}</b> · Đội B</span></div>
     ${canWrite?`<div class="wins"><button class="win a" data-act="win" data-c="${c.id}" data-s="a">Đội A thắng</button><button class="win b" data-act="win" data-c="${c.id}" data-s="b">Đội B thắng</button></div>`:''}`;}
   return`<div class="chead"><h3>${esc(cName(c))}${cur?`<span class="ty">${esc(cur.type)}</span>`:''}</h3>${canWrite?`<button class="btn sm" data-act="edit-court" data-c="${c.id}" aria-label="Đổi số ${esc(cName(c))}">Đổi số sân</button>`:''}</div>
