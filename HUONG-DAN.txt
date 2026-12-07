@@ -1,0 +1,14 @@
+DỰ TUYỂN OLYMPIC - CÀI THÀNH APP TRÊN ĐIỆN THOẠI
+
+1. Vào github.com, đăng nhập, bấm "New repository", đặt tên: du-tuyen-olympic, chọn Public, bấm Create.
+2. Trong repo vừa tạo bấm "uploading an existing file", kéo thả TOÀN BỘ file trong thư mục này
+   (index.html, manifest.webmanifest, sw.js và thư mục icons), bấm "Commit changes".
+3. Vào Settings > Pages > Source: "Deploy from a branch", Branch: main, thư mục / (root), bấm Save.
+4. Đợi 1-2 phút, trang sẽ có địa chỉ: https://<tên-github-của-bạn>.github.io/du-tuyen-olympic/
+5. Mở địa chỉ đó bằng Chrome trên điện thoại > menu ba chấm > "Thêm vào màn hình chính" / "Cài đặt ứng dụng".
+   Trên iPhone: mở bằng Safari > nút Chia sẻ > "Thêm vào MH chính".
+
+Lưu ý:
+- Host, địa chỉ sân, tiền sân và tiền cầu nhập trong từng buổi.
+- Dữ liệu lưu ngay trên điện thoại, không cần mạng khi đánh. Vào tab Thành viên > "Lưu file sao lưu" thỉnh thoảng.
+- Muốn cập nhật bản mới: upload đè file index.html lên repo, mở app lại 1-2 lần là nhận bản mới.
